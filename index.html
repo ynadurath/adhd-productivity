@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Task Breaker</title>
+<style>
+:root{--bg:#f6f5fb;--card:#fff;--ink:#1c1b29;--mute:#6b6a80;--acc:#5b4bdb;--accsoft:#e9e6fc;--ok:#1f9d63;--line:#e2e0ee;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14131f;--card:#1f1e2e;--ink:#f0eff8;--mute:#9a99b0;--acc:#8b7dff;--accsoft:#2a2745;--ok:#4cc48a;--line:#33324a;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:20px 18px 40px}
+h1{font-size:24px;margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+textarea{width:100%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:14px;font-size:17px;font-family:inherit;resize:none;min-height:84px}
+textarea:focus{outline:2px solid var(--acc);border-color:transparent}
+button{font-family:inherit;cursor:pointer}
+.go{width:100%;margin-top:12px;background:var(--acc);color:#fff;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:600}
+.go:disabled{opacity:.5}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{background:var(--accsoft);color:var(--acc);border:0;border-radius:99px;padding:8px 14px;font-size:14px;font-weight:500}
+.bar{height:8px;background:var(--line);border-radius:99px;margin:18px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-bottom:12px}
+.step{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;width:100%;text-align:left;color:var(--ink);font-size:16px}
+.step.now{border-color:var(--acc);box-shadow:0 0 0 3px var(--accsoft)}
+.step.done{opacity:.55}.step.done .t{text-decoration:line-through}
+.box{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-size:14px;color:#fff}
+.done .box{background:var(--ok);border-color:var(--ok)}
+.t{flex:1;line-height:1.35}.min{color:var(--mute);font-size:12px;display:block;margin-top:3px}
+.tag{font-size:11px;font-weight:700;color:var(--acc);text-transform:uppercase;letter-spacing:.05em}
+.dots{display:inline-block;animation:p 1s infinite}@keyframes p{50%{opacity:.3}}
+.reset{background:none;border:0;color:var(--mute);margin-top:10px;font-size:14px;text-decoration:underline}
+.win{text-align:center;padding:24px 10px;font-size:20px;font-weight:700;color:var(--ok)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <section id="home">
+    <h1>What feels too big?</h1>
+    <p class="sub">Type it messy. I’ll shrink it into tiny steps.</p>
+    <textarea id="task" placeholder="e.g. clean my room"></textarea>
+    <div class="chips" id="chips"></div>
+    <button class="go" id="go">Break it down</button>
+  </section>
+
+  <section id="plan" hidden>
+    <h1 id="title"></h1>
+    <div class="bar"><i id="fill"></i></div>
+    <div class="meta"><span id="count"></span><span id="time"></span></div>
+    <div id="steps"></div>
+    <div class="win" id="win" hidden>All done. Nice work.</div>
+    <button class="reset" id="reset">Start a new task</button>
+  </section>
+</main>
+
+<script>
+// Hard-coded "AI" output for the mockup. Swap generate() for a real model call later.
+const TEMPLATES = {
+  clean: ["Stand up and put on one song","Grab a bag and collect only trash","Put dirty clothes in the hamper","Clear the bed surface","Put 5 items back where they live","Wipe one surface"],
+  write: ["Open a blank doc and title it","Write 3 messy bullet points, no editing","Pick the bullet you know most about","Write 2 bad sentences about it","Set a 10 minute timer and keep going"],
+  email: ["Open the email, just read it","Write the first line of the reply","Fill in the rest with the bare facts","Reread once, then hit send"],
+  laundry: ["Carry the basket to the machine","Load clothes, add soap","Press start and set a phone timer","Move to dryer when timer rings","Fold only the first 5 items"],
+  study: ["Clear your desk of one thing","Open the notes or textbook to today’s topic","Read just the headings","Write 3 questions you can’t answer","Set a 15 minute timer and answer one"]
+};
+const MINS = [1,2,3,3,5,5];
+function pick(t){t=t.toLowerCase();
+  if(/clean|tidy|room|organi/.test(t))return TEMPLATES.clean;
+  if(/essay|paper|write|report|draft/.test(t))return TEMPLATES.write;
+  if(/email|reply|message/.test(t))return TEMPLATES.email;
+  if(/laundry|clothes/.test(t))return TEMPLATES.laundry;
+  if(/study|exam|homework|read|learn/.test(t))return TEMPLATES.study;
+  return ["Say out loud what “done” looks like","Gather the 1 thing you need to start","Set a 5 minute timer","Do the smallest piece for 5 minutes","Decide: keep going or stop, both count","Write down where you left off"];
+}
+function generate(task){return new Promise(r=>setTimeout(()=>r(pick(task).map((t,i)=>({t,m:MINS[i]||5,d:false}))),900));}
+
+const $=id=>document.getElementById(id);
+let steps=[];
+const examples=["Clean my room","Write my essay","Reply to an email","Do laundry","Study for exam"];
+examples.forEach(e=>{const b=document.createElement('button');b.className='chip';b.textContent=e;b.onclick=()=>{$('task').value=e};$('chips').appendChild(b)});
+
+function save(){try{localStorage.setItem('tb',JSON.stringify({title:$('title').textContent,steps}))}catch(e){}}
+function render(){
+  const firstOpen=steps.findIndex(s=>!s.d);
+  $('steps').innerHTML='';
+  steps.forEach((s,i)=>{
+    const b=document.createElement('button');
+    b.className='step'+(s.d?' done':'')+(i===firstOpen?' now':'');
+    b.innerHTML='<span class="box">'+(s.d?'✓':'')+'</span><span class="t">'+(i===firstOpen?'<span class="tag">Do this now</span><br>':'')+s.t+'<span class="min">~'+s.m+' min</span></span>';
+    b.onclick=()=>{s.d=!s.d;render();save()};
+    $('steps').appendChild(b);
+  });
+  const done=steps.filter(s=>s.d).length;
+  $('fill').style.width=(done/steps.length*100)+'%';
+  $('count').textContent=done+' of '+steps.length+' done';
+  $('time').textContent='~'+steps.filter(s=>!s.d).reduce((a,s)=>a+s.m,0)+' min left';
+  $('win').hidden=done!==steps.length;
+}
+$('go').onclick=async()=>{
+  const t=$('task').value.trim();if(!t)return;
+  $('go').disabled=true;$('go').innerHTML='Thinking<span class="dots">…</span>';
+  steps=await generate(t);
+  $('title').textContent=t;
+  $('home').hidden=true;$('plan').hidden=false;
+  $('go').disabled=false;$('go').textContent='Break it down';
+  render();save();
+};
+$('reset').onclick=()=>{$('plan').hidden=true;$('home').hidden=false;$('task').value=''};
+try{const s=JSON.parse(localStorage.getItem('tb')||'null');if(s&&s.steps&&s.steps.length){steps=s.steps;$('title').textContent=s.title;$('home').hidden=true;$('plan').hidden=false;render()}}catch(e){}
+</script>
+</body>
+</html>
